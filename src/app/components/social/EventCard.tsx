@@ -7,11 +7,12 @@ import { Badge } from '../ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../ui/alert-dialog';
 import { ShareModal } from './ShareModal';
+import { SendPostModal } from './SendPostModal';
 import { EventRegistrationModal } from './EventRegistrationModal';
 import { EventRegistrationsView } from './EventRegistrationsView';
 import {
   Heart, MessageCircle, Calendar, MapPin, ExternalLink,
-  Trash2, Share2, Users, Trophy, ClipboardList, Tag,
+  Trash2, Share2, Send, Users, Trophy, ClipboardList, Tag,
   Monitor, Wifi, WifiOff, AlertCircle
 } from 'lucide-react';
 
@@ -26,6 +27,7 @@ export function EventCard({ event, onCommentClick, onUpdate }: EventCardProps) {
   const [isLiking, setIsLiking] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showSendModal, setShowSendModal] = useState(false);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showRegistrationsView, setShowRegistrationsView] = useState(false);
   const [showFullProblem, setShowFullProblem] = useState(false);
@@ -350,8 +352,15 @@ export function EventCard({ event, onCommentClick, onUpdate }: EventCardProps) {
               size="sm"
               onClick={() => setShowShareModal(true)}
               className="gap-1"
+              title="Share event"
+              aria-label="Share event"
             >
               <Share2 className="w-4 h-4" />
+            </Button>
+
+            <Button variant="ghost" size="sm" onClick={() => setShowSendModal(true)}
+              title="Send event to CodeMate users" aria-label="Send event to CodeMate users">
+              <Send className="w-4 h-4" />
             </Button>
 
             <div className="flex-1" />
@@ -393,6 +402,8 @@ export function EventCard({ event, onCommentClick, onUpdate }: EventCardProps) {
         itemType="event"
         title={event.title}
       />
+
+      <SendPostModal open={showSendModal} onOpenChange={setShowSendModal} event={event} />
 
       <EventRegistrationModal
         open={showRegisterModal}

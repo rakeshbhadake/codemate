@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { eventsAPI } from '../../utils/api';
 import { EventCard } from './EventCard';
 import { Button } from '../ui/button';
@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Badge } from '../ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { Plus, Loader2, Calendar, X, Upload, ChevronDown, ChevronUp, Image as ImageIcon } from 'lucide-react';
+import { Plus, Loader2, Calendar, X, Upload, ChevronDown, ChevronUp, Search, Image as ImageIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '../ui/alert';
 import { toast } from 'sonner';
 
@@ -30,10 +30,35 @@ const ELIGIBILITY_OPTIONS = [
 
 interface FeedProps {
   openCreateModal?: boolean;
+  highlightEventId?: string | null;
 }
 
-export function Feed({ openCreateModal }: FeedProps) {
+const postedTime = (event: any) => {
+  const created = Date.parse(event.createdAt || '');
+  if (Number.isFinite(created)) return created;
+  // Older CodeMate IDs begin with the creation timestamp.
+  const idTime = String(event.id || '').match(/^(\d{13})-/);
+  return idTime ? Number(idTime[1]) : 0;
+};
+
+const eventMatchesSearch = (event: any, query: string) => {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean).map(term => term.replace(/^#/, ''));
+  const text = [event.title, event.description, event.problemStatement, event.category,
+    event.mode, event.location, event.author?.name, event.author?.username,
+    ...(Array.isArray(event.technologies) ? event.technologies : []),
+    ...(Array.isArray(event.requiredSkills) ? event.requiredSkills : [])]
+    .filter(value => typeof value === 'string').join(' ').toLowerCase();
+  return terms.every(term => text.includes(term));
+};
+
+export function Feed({ openCreateModal, highlightEventId }: FeedProps) {
   const [events, setEvents] = useState<any[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const eventRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const visibleEvents = useMemo(() => [...events]
+    .sort((a, b) => postedTime(b) - postedTime(a))
+    .filter(event => eventMatchesSearch(event, searchQuery)), [events, searchQuery]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
@@ -81,6 +106,17 @@ export function Feed({ openCreateModal }: FeedProps) {
   useEffect(() => {
     if (openCreateModal) setShowCreateModal(true);
   }, [openCreateModal]);
+
+  useEffect(() => {
+    if (!highlightEventId || isLoading) return;
+    setSearchQuery('');
+    const frame = requestAnimationFrame(() => {
+      eventRefs.current[highlightEventId]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedId(highlightEventId);
+    });
+    const timeout = setTimeout(() => setHighlightedId(null), 3000);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timeout); };
+  }, [highlightEventId, isLoading]);
 
   const loadEvents = async () => {
     try {
@@ -288,24 +324,35 @@ export function Feed({ openCreateModal }: FeedProps) {
 
   return (
     <div className="max-w-3xl mx-auto p-4 space-y-6">
+      <div role="search" className="relative">
+        <label htmlFor="event-search" className="sr-only">Search events</label>
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input id="event-search" type="search" value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Escape') setSearchQuery(''); }}
+          placeholder="Search events by keyword, skill or category..."
+          className="h-11 rounded-xl bg-card pl-10 pr-10 shadow-sm" />
+        {searchQuery && <button type="button" aria-label="Clear event search" onClick={() => setSearchQuery('')}
+          className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-accent">
+          <X aria-hidden="true" className="h-4 w-4" />
+        </button>}
+      </div>
       {/* Events Feed */}
-      {events.length === 0 ? (
+      {visibleEvents.length === 0 ? (
         <Card>
           <CardContent className="p-12 text-center">
             <Calendar className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-            <h3 className="mb-2">No events yet</h3>
-            <p className="text-muted-foreground">Go to your profile to create your first event!</p>
+            <h3 className="mb-2">{searchQuery.trim() ? 'No events found' : 'No events yet'}</h3>
+            <p className="text-muted-foreground">{searchQuery.trim() ? 'Try another keyword, skill or category.' : 'Go to your profile to create your first event!'}</p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-4">
-          {events.map((event) => (
-            <EventCard
-              key={event.id}
-              event={event}
-              onCommentClick={handleCommentClick}
-              onUpdate={loadEvents}
-            />
+          {visibleEvents.map((event) => (
+            <div key={event.id} ref={el => { eventRefs.current[event.id] = el; }}
+              className={highlightedId === event.id ? 'rounded-xl ring-2 ring-primary' : undefined}>
+              <EventCard event={event} onCommentClick={handleCommentClick} onUpdate={loadEvents} />
+            </div>
           ))}
         </div>
       )}

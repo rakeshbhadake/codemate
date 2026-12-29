@@ -70,6 +70,7 @@ function AppContent() {
 
   // Deep-link post highlight
   const [highlightPostId, setHighlightPostId] = useState<string | null>(null);
+  const [highlightEventId, setHighlightEventId] = useState<string | null>(null);
 
   // Messaging state
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -96,6 +97,18 @@ function AppContent() {
       document.documentElement.classList.add('dark');
       if (!savedTheme) localStorage.setItem('theme', 'dark');
     }
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const eventId = (e as CustomEvent).detail?.eventId;
+      if (eventId) {
+        setHighlightEventId(eventId);
+        setCurrentView('events');
+      }
+    };
+    window.addEventListener('navigate-to-event', handler);
+    return () => window.removeEventListener('navigate-to-event', handler);
   }, []);
 
   // Handle Supabase email verification callback (URL hash contains tokens)
@@ -334,7 +347,7 @@ function AppContent() {
             />
           )}
           {currentView === 'events' && (
-            <Feed openCreateModal={openEventCreate} />
+            <Feed openCreateModal={openEventCreate} highlightEventId={highlightEventId} />
           )}
           {currentView === 'discover' && (
             <MatchingSystem

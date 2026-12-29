@@ -167,6 +167,10 @@ export const messagingAPI = {
       clientMessageId
     })
   }),
+  sendSharedEvent: (recipientId: string, eventId: string, clientMessageId: string) => apiCall('/messages/send', {
+    method: 'POST',
+    body: JSON.stringify({ recipientId, messageType: 'shared_event', sharedEventId: eventId, clientMessageId })
+  }),
   getMessages: (otherUserId: string) => apiCall(`/messages/${otherUserId}`),
   getConversations: () => apiCall('/messages/conversations/list')
 };

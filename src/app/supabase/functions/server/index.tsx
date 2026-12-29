@@ -815,11 +815,14 @@ app.get("/make-server-9386b22c/events", async (c) => {
       })
     );
 
-    // Sort by event date ascending, fall back to creation date
+    // Show newly posted events first, independently of the scheduled event date.
     eventsWithAuthors.sort((a, b) => {
-      const aDate = a.date || a.createdAt;
-      const bDate = b.date || b.createdAt;
-      return new Date(aDate).getTime() - new Date(bDate).getTime();
+      const postedTime = (event: any) => {
+        const time = Date.parse(event.createdAt || '');
+        if (Number.isFinite(time)) return time;
+        return Number(String(event.id || '').match(/^(\d{13})-/)?.[1] || 0);
+      };
+      return postedTime(b) - postedTime(a);
     });
 
     return c.json({ events: eventsWithAuthors });
@@ -1075,12 +1078,12 @@ app.post("/make-server-9386b22c/messages/send", async (c) => {
     }
 
     const body = await c.req.json();
-    const { recipientId, text, messageType = 'text', sharedPostId, clientMessageId } = body;
+    const { recipientId, text, messageType = 'text', sharedPostId, sharedEventId, clientMessageId } = body;
 
     if (typeof recipientId !== 'string' || !recipientId || recipientId === user.id) {
       return c.json({ error: "A different recipient is required" }, 400);
     }
-    if (!['text', 'shared_post'].includes(messageType)) {
+    if (!['text', 'shared_post', 'shared_event'].includes(messageType)) {
       return c.json({ error: "Unsupported message type" }, 400);
     }
     if (messageType === 'text' && (typeof text !== 'string' || !text.trim())) {
@@ -1102,6 +1105,14 @@ app.post("/make-server-9386b22c/messages/send", async (c) => {
       const post = await kv.get(`post:${sharedPostId}`);
       if (!post) return c.json({ error: "Post not found or unavailable" }, 404);
     }
+    if (messageType === 'shared_event') {
+      if (typeof sharedEventId !== 'string' || !sharedEventId) {
+        return c.json({ error: "An event reference is required" }, 400);
+      }
+      if (!await kv.get(`event:${sharedEventId}`)) {
+        return c.json({ error: "Event not found or unavailable" }, 404);
+      }
+    }
 
     const messageId = clientMessageId || generateId();
     // Create conversation ID (always use smaller userId first for consistency)
@@ -1109,14 +1120,16 @@ app.post("/make-server-9386b22c/messages/send", async (c) => {
     const messageKey = `message:${conversationId}:${messageId}`;
     const existingMessage = await kv.get(messageKey);
     const normalizedMessageType = existingMessage?.messageType || 'text';
-    const requestedText = messageType === 'shared_post' ? 'Shared a post' : text;
+    const requestedText = messageType === 'shared_post' ? 'Shared a post' : messageType === 'shared_event' ? 'Shared an event' : text;
     if (existingMessage) {
       const samePayload = existingMessage.senderId === user.id
         && existingMessage.recipientId === recipientId
         && normalizedMessageType === messageType
         && (messageType === 'shared_post'
           ? existingMessage.sharedPostId === sharedPostId
-          : existingMessage.text === requestedText);
+          : messageType === 'shared_event'
+            ? existingMessage.sharedEventId === sharedEventId
+            : existingMessage.text === requestedText);
       if (!samePayload) return c.json({ error: "Message ID has already been used" }, 409);
 
       // Repair conversation metadata if a previous request stored the message
@@ -1138,9 +1151,10 @@ app.post("/make-server-9386b22c/messages/send", async (c) => {
       conversationId,
       senderId: user.id,
       recipientId,
-      text: messageType === 'shared_post' ? 'Shared a post' : text,
+      text: requestedText,
       messageType,
       ...(messageType === 'shared_post' ? { sharedPostId } : {}),
+      ...(messageType === 'shared_event' ? { sharedEventId } : {}),
       read: false,
       createdAt: new Date().toISOString()
     };
@@ -1178,6 +1192,12 @@ app.get("/make-server-9386b22c/messages/:otherUserId", async (c) => {
     // Shared posts stay references to their original records, so deleted posts
     // resolve to an unavailable preview instead of breaking message rendering.
     const enrichedMessages = await Promise.all(messages.map(async (message: any) => {
+      if (message.messageType === 'shared_event' && message.sharedEventId) {
+        const event = await kv.get(`event:${message.sharedEventId}`);
+        if (!event) return { ...message, sharedEvent: null };
+        const author = await getProfileOrFallback(event.authorId);
+        return { ...message, sharedEvent: { ...event, author } };
+      }
       if (message.messageType !== 'shared_post' || !message.sharedPostId) return message;
       const post = await kv.get(`post:${message.sharedPostId}`);
       if (!post) return { ...message, sharedPost: null };

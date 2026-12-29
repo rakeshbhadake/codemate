@@ -11,7 +11,8 @@ import { Input } from '../ui/input';
 interface SendPostModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  post: any;
+  post?: any;
+  event?: any;
 }
 
 interface Recipient {
@@ -29,7 +30,9 @@ const makeRequestId = () => {
 const getInitials = (name?: string) =>
   (name || 'User').trim().split(/\s+/).slice(0, 2).map((part) => part[0] || '').join('').toUpperCase() || 'U';
 
-export function SendPostModal({ open, onOpenChange, post }: SendPostModalProps) {
+export function SendPostModal({ open, onOpenChange, post, event }: SendPostModalProps) {
+  const item = event || post;
+  const itemType = event ? 'event' : 'post';
   const { user } = useAuth();
   const [allUsers, setAllUsers] = useState<Recipient[]>([]);
   const [searchResults, setSearchResults] = useState<Recipient[]>([]);
@@ -111,14 +114,16 @@ export function SendPostModal({ open, onOpenChange, post }: SendPostModalProps) 
   };
 
   const handleSend = async () => {
-    if (!post?.id || selectedUsers.length === 0 || isSending) return;
+    if (!item?.id || selectedUsers.length === 0 || isSending) return;
     setIsSending(true);
     const clientMessageId = requestIdRef.current || makeRequestId();
     requestIdRef.current = clientMessageId;
 
     try {
       const results = await Promise.allSettled(
-        selectedUsers.map((recipient) => messagingAPI.sendSharedPost(recipient.id, post.id, clientMessageId)),
+        selectedUsers.map((recipient) => itemType === 'event'
+          ? messagingAPI.sendSharedEvent(recipient.id, item.id, clientMessageId)
+          : messagingAPI.sendSharedPost(recipient.id, item.id, clientMessageId)),
       );
       const delivered = results.filter((result) => result.status === 'fulfilled').length;
       const failures = results.length - delivered;
@@ -129,11 +134,11 @@ export function SendPostModal({ open, onOpenChange, post }: SendPostModalProps) 
         const message = reason instanceof Error ? reason.message : 'Please try again.';
         toast.error(delivered > 0
           ? `Sent to ${delivered} of ${results.length}. Retry to deliver the rest. ${message}`
-          : `Post could not be sent. ${message}`);
+          : `${itemType === 'event' ? 'Event' : 'Post'} could not be sent. ${message}`);
         return;
       }
 
-      toast.success(`Post sent to ${delivered} ${delivered === 1 ? 'person' : 'people'}`);
+      toast.success(`${itemType === 'event' ? 'Event' : 'Post'} sent to ${delivered} ${delivered === 1 ? 'person' : 'people'}`);
       setSelectedUsers([]);
       setSearchQuery('');
       requestIdRef.current = null;
@@ -149,8 +154,8 @@ export function SendPostModal({ open, onOpenChange, post }: SendPostModalProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Send Post</DialogTitle>
-          <DialogDescription>Choose CodeMate users to share this post in Messages.</DialogDescription>
+          <DialogTitle>Send {itemType === 'event' ? 'Event' : 'Post'}</DialogTitle>
+          <DialogDescription>Choose CodeMate users to share this {itemType} in Messages.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">

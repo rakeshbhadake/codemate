@@ -97,6 +97,27 @@ export function ChatInterface({ selectedUserId, selectedUserName, onBack, onView
     window.dispatchEvent(new CustomEvent('navigate-to-post', { detail: { postId } }));
   };
 
+  const renderSharedEvent = (message: any) => {
+    const event = message.sharedEvent;
+    if (!event) return <div className="rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground">This shared event is no longer available.</div>;
+    return (
+      <div className="rounded-lg border border-border bg-card p-3 text-left shadow-sm space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">
+          {message.senderId === user?.id ? 'You shared an event' : 'Shared an event with you'}
+        </p>
+        {event.bannerUrl && <img src={event.bannerUrl} alt="" className="max-h-48 w-full rounded-md object-cover" />}
+        <p className="font-medium text-sm">{event.title}</p>
+        {event.author?.name && <p className="text-xs text-muted-foreground">By {event.author.name}</p>}
+        {event.description && <p className="text-sm line-clamp-4 break-words">{event.description}</p>}
+        {event.date && !isNaN(Date.parse(event.date)) && <p className="text-xs text-muted-foreground">{new Date(event.date).toLocaleString()}</p>}
+        <Button size="sm" variant="outline" className="h-7 text-xs gap-1"
+          onClick={() => window.dispatchEvent(new CustomEvent('navigate-to-event', { detail: { eventId: event.id || message.sharedEventId } }))}>
+          <ExternalLink className="w-3 h-3" /> View Event
+        </Button>
+      </div>
+    );
+  };
+
   const getInitials = (name: string) => {
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
   };
@@ -285,6 +306,7 @@ export function ChatInterface({ selectedUserId, selectedUserName, onBack, onView
                       const isOwn = message.senderId === user?.id;
                       const mentionData = parseMentionMessage(message.text);
                       const isSharedPost = message.messageType === 'shared_post' || message.type === 'shared_post';
+                      const isSharedEvent = message.messageType === 'shared_event' || message.type === 'shared_event';
 
                       return (
                         <div
@@ -342,6 +364,11 @@ export function ChatInterface({ selectedUserId, selectedUserName, onBack, onView
                               <p className="text-xs text-muted-foreground mt-1">
                                 {formatTime(message.createdAt)}
                               </p>
+                            </div>
+                          ) : isSharedEvent ? (
+                            <div className={`max-w-[80%] ${isOwn ? 'text-right' : ''}`}>
+                              {renderSharedEvent(message)}
+                              <p className="text-xs text-muted-foreground mt-1">{formatTime(message.createdAt)}</p>
                             </div>
                           ) : isSharedPost ? (
                             <div className={`max-w-[80%] ${isOwn ? 'text-right' : ''}`}>
